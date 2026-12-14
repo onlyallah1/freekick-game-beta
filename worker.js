@@ -1,4 +1,4 @@
-const BLOCKED_IPS = [];
+const BLOCKED_IPS = ["85.90.216.26"];
 
 const MAX_GOALS_PER_MATCH = 50;
 const MAX_SCORE_PER_MATCH = 15000;
