@@ -6,14 +6,16 @@ const MAX_SCORE_PER_GOAL = 450;
 const MIN_SECONDS_BETWEEN_SUBMITS = 10;
 
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+const EXTRA_HOURS = 0; // عدد مثبت برای اضافه کردن ساعت، عدد منفی (مثلاً -3) برای کم کردن
+const EXTRA_MS = EXTRA_HOURS * 60 * 60 * 1000;
 let tableReady = false;
 
 function getCurrentPeriod() {
-  return Math.floor(Date.now() / THREE_DAYS_MS);
+  return Math.floor((Date.now() - EXTRA_MS) / THREE_DAYS_MS);
 }
 
 function getNextResetMs(period) {
-  return (period + 1) * THREE_DAYS_MS;
+  return (period + 1) * THREE_DAYS_MS + EXTRA_MS;
 }
 
 async function ensureTable(db) {
