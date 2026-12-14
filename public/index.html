@@ -1,6 +1,19 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
+<script>
+  (function() {
+    const CURRENT_VER = "2026_v3"; // هر بار بازی را آپدیت کردی، فقط این عدد را یکی زیاد کن (مثلاً v4)
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("ver") !== CURRENT_VER) {
+      url.searchParams.set("ver", CURRENT_VER);
+      window.location.replace(url.toString());
+    }
+  })();
+</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>free-kick-beta</title>
