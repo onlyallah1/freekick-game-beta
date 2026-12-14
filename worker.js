@@ -1,6 +1,12 @@
 // هر آی‌پی را خواستی مسدود کنی، داخل کوتیشن اینجا بذار (مثلاً ["1.2.3.4"])
 const BLOCKED_IPS = [];
 
+// تنظیمات ضدتقلب
+const MAX_GOALS_PER_MATCH = 50;          // حداکثر گل مجاز در یک دست
+const MAX_SCORE_PER_MATCH = 15000;       // حداکثر امتیاز مجاز در یک دست
+const MAX_SCORE_PER_GOAL = 450;          // حداکثر امتیاز به ازای هر گل (کمبو ۳ + هدف طلایی)
+const MIN_SECONDS_BETWEEN_SUBMITS = 10;  // حداقل فاصله زمانی (ثانیه) بین دو ثبت امتیاز
+
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
 let tableReady = false;
 
@@ -14,7 +20,7 @@ function getNextResetMs(period) {
 
 async function ensureTable(db) {
   if (tableReady) return;
-  await db.prepare(`
+  await db.prepare(
     CREATE TABLE IF NOT EXISTS rankings (
       period_id INTEGER NOT NULL,
       player_id TEXT NOT NULL,
@@ -25,7 +31,7 @@ async function ensureTable(db) {
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (period_id, player_id)
     )
-  `).run();
+  ).run();
   tableReady = true;
 }
 
@@ -49,11 +55,11 @@ export default {
     if (url.pathname === "/api/rank" && request.method === "GET") {
       await ensureTable(env.DB);
       const { results } = await env.DB.prepare(
-        `SELECT player_id, player_name, total_score, total_goals
+        SELECT player_id, player_name, total_score, total_goals
          FROM rankings
          WHERE period_id = ? AND (total_score > 0 OR total_goals > 0)
          ORDER BY total_score DESC, total_goals DESC
-         LIMIT 30`
+         LIMIT 30
       ).bind(period).all();
 
       return Response.json({
@@ -69,14 +75,17 @@ export default {
       const playerId = String(body.player_id ?? "").trim().slice(0, 64);
       const playerName = String(body.player_name ?? "").trim();
 
-      if (!playerId || !NAME_REGEX.test(playerName)) {
+      if (!playerId) {
+        return Response.json({ ok: false, reason: "invalid" }, { status: 400 });
+      }
+      if (!NAME_REGEX.test(playerName)) {
         return Response.json({ ok: false, reason: "invalid" }, { status: 400 });
       }
 
       const existing = await env.DB.prepare(
-        `SELECT player_id FROM rankings
+        SELECT player_id FROM rankings
          WHERE LOWER(player_name) = LOWER(?) AND player_id != ?
-         LIMIT 1`
+         LIMIT 1
       ).bind(playerName, playerId).first();
 
       if (existing) {
@@ -84,18 +93,23 @@ export default {
       }
 
       await env.DB.prepare(
-        `INSERT INTO rankings (period_id, player_id, player_name, total_score, total_goals, ip)
+        INSERT INTO rankings (period_id, player_id, player_name, total_score, total_goals, ip)
          VALUES (?, ?, ?, 0, 0, ?)
          ON CONFLICT(period_id, player_id) DO UPDATE SET
            player_name = excluded.player_name,
            ip = excluded.ip,
-           updated_at = CURRENT_TIMESTAMP`
+           updated_at = CURRENT_TIMESTAMP
       ).bind(period, playerId, playerName, clientIP).run();
 
       return Response.json({ ok: true, period });
     }
 
     if (url.pathname === "/api/score" && request.method === "POST") {
+      const origin = request.headers.get("Origin");
+      if (origin && origin !== url.origin) {
+        return Response.json({ error: "Forbidden origin" }, { status: 403 });
+      }
+
       await ensureTable(env.DB);
       const body = await request.json().catch(() => ({}));
       const playerId = String(body.player_id ?? "").trim().slice(0, 64);
@@ -110,26 +124,37 @@ export default {
         Number.isFinite(matchGoals) &&
         matchScore >= 0 &&
         matchGoals >= 0 &&
-        matchScore <= 50000 &&
-        matchGoals <= 500;
+        matchGoals <= MAX_GOALS_PER_MATCH &&
+        matchScore <= MAX_SCORE_PER_MATCH &&
+        matchScore <= (matchGoals * MAX_SCORE_PER_GOAL) + 50;
 
       if (!validInput) {
-        return Response.json({ error: "Invalid input" }, { status: 400 });
+        return Response.json({ error: "Invalid or suspicious score" }, { status: 403 });
+      }
+
+      const prev = await env.DB.prepare(
+        SELECT (strftime('%s', 'now') - strftime('%s', updated_at)) AS diff_sec, total_score
+         FROM rankings
+         WHERE period_id = ? AND player_id = ?
+      ).bind(period, playerId).first();
+
+      if (prev && prev.total_score > 0 && prev.diff_sec < MIN_SECONDS_BETWEEN_SUBMITS) {
+        return Response.json({ error: "Too fast" }, { status: 429 });
       }
 
       await env.DB.prepare(
-        `INSERT INTO rankings (period_id, player_id, player_name, total_score, total_goals, ip)
+        INSERT INTO rankings (period_id, player_id, player_name, total_score, total_goals, ip)
          VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(period_id, player_id) DO UPDATE SET
            player_name = excluded.player_name,
            total_score = rankings.total_score + excluded.total_score,
            total_goals = rankings.total_goals + excluded.total_goals,
            ip = excluded.ip,
-           updated_at = CURRENT_TIMESTAMP`
+           updated_at = CURRENT_TIMESTAMP
       ).bind(period, playerId, playerName, matchScore, matchGoals, clientIP).run();
 
       const row = await env.DB.prepare(
-        `SELECT total_score, total_goals FROM rankings WHERE period_id = ? AND player_id = ?`
+        SELECT total_score, total_goals FROM rankings WHERE period_id = ? AND player_id = ?
       ).bind(period, playerId).first();
 
       return Response.json({
