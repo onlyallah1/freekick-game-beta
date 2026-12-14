@@ -1,11 +1,9 @@
-// هر آی‌پی را خواستی مسدود کنی، داخل کوتیشن اینجا بذار (مثلاً ["1.2.3.4"])
 const BLOCKED_IPS = [];
 
-// تنظیمات ضدتقلب
-const MAX_GOALS_PER_MATCH = 50;          // حداکثر گل مجاز در یک دست
-const MAX_SCORE_PER_MATCH = 15000;       // حداکثر امتیاز مجاز در یک دست
-const MAX_SCORE_PER_GOAL = 450;          // حداکثر امتیاز به ازای هر گل (کمبو ۳ + هدف طلایی)
-const MIN_SECONDS_BETWEEN_SUBMITS = 10;  // حداقل فاصله زمانی (ثانیه) بین دو ثبت امتیاز
+const MAX_GOALS_PER_MATCH = 50;
+const MAX_SCORE_PER_MATCH = 15000;
+const MAX_SCORE_PER_GOAL = 450;
+const MIN_SECONDS_BETWEEN_SUBMITS = 10;
 
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
 let tableReady = false;
@@ -116,8 +114,7 @@ export default {
       const playerName = String(body.player_name ?? "").trim();
       const matchScore = Math.floor(Number(body.match_score ?? 0));
       const matchGoals = Math.floor(Number(body.match_goals ?? 0));
-
-      const validInput =
+const validInput =
         playerId.length > 0 &&
         NAME_REGEX.test(playerName) &&
         Number.isFinite(matchScore) &&
