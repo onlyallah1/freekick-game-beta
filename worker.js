@@ -19,16 +19,16 @@ function getNextResetMs(period) {
 async function ensureTable(db) {
   if (tableReady) return;
   await db.prepare(
-    CREATE TABLE IF NOT EXISTS rankings (
-      period_id INTEGER NOT NULL,
-      player_id TEXT NOT NULL,
-      player_name TEXT NOT NULL,
-      total_score INTEGER NOT NULL DEFAULT 0,
-      total_goals INTEGER NOT NULL DEFAULT 0,
-      ip TEXT,
-      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      PRIMARY KEY (period_id, player_id)
-    )
+    "CREATE TABLE IF NOT EXISTS rankings (" +
+      "period_id INTEGER NOT NULL, " +
+      "player_id TEXT NOT NULL, " +
+      "player_name TEXT NOT NULL, " +
+      "total_score INTEGER NOT NULL DEFAULT 0, " +
+      "total_goals INTEGER NOT NULL DEFAULT 0, " +
+      "ip TEXT, " +
+      "updated_at TEXT DEFAULT CURRENT_TIMESTAMP, " +
+      "PRIMARY KEY (period_id, player_id)" +
+    ")"
   ).run();
   tableReady = true;
 }
@@ -53,11 +53,11 @@ export default {
     if (url.pathname === "/api/rank" && request.method === "GET") {
       await ensureTable(env.DB);
       const { results } = await env.DB.prepare(
-        SELECT player_id, player_name, total_score, total_goals
-         FROM rankings
-         WHERE period_id = ? AND (total_score > 0 OR total_goals > 0)
-         ORDER BY total_score DESC, total_goals DESC
-         LIMIT 30
+        "SELECT player_id, player_name, total_score, total_goals " +
+        "FROM rankings " +
+        "WHERE period_id = ? AND (total_score > 0 OR total_goals > 0) " +
+        "ORDER BY total_score DESC, total_goals DESC " +
+        "LIMIT 30"
       ).bind(period).all();
 
       return Response.json({
@@ -81,9 +81,9 @@ export default {
       }
 
       const existing = await env.DB.prepare(
-        SELECT player_id FROM rankings
-         WHERE LOWER(player_name) = LOWER(?) AND player_id != ?
-         LIMIT 1
+        "SELECT player_id FROM rankings " +
+        "WHERE LOWER(player_name) = LOWER(?) AND player_id != ? " +
+        "LIMIT 1"
       ).bind(playerName, playerId).first();
 
       if (existing) {
@@ -91,12 +91,12 @@ export default {
       }
 
       await env.DB.prepare(
-        INSERT INTO rankings (period_id, player_id, player_name, total_score, total_goals, ip)
-         VALUES (?, ?, ?, 0, 0, ?)
-         ON CONFLICT(period_id, player_id) DO UPDATE SET
-           player_name = excluded.player_name,
-           ip = excluded.ip,
-           updated_at = CURRENT_TIMESTAMP
+        "INSERT INTO rankings (period_id, player_id, player_name, total_score, total_goals, ip) " +
+        "VALUES (?, ?, ?, 0, 0, ?) " +
+        "ON CONFLICT(period_id, player_id) DO UPDATE SET " +
+          "player_name = excluded.player_name, " +
+          "ip = excluded.ip, " +
+          "updated_at = CURRENT_TIMESTAMP"
       ).bind(period, playerId, playerName, clientIP).run();
 
       return Response.json({ ok: true, period });
@@ -130,9 +130,9 @@ const validInput =
       }
 
       const prev = await env.DB.prepare(
-        SELECT (strftime('%s', 'now') - strftime('%s', updated_at)) AS diff_sec, total_score
-         FROM rankings
-         WHERE period_id = ? AND player_id = ?
+        "SELECT (strftime('%s', 'now') - strftime('%s', updated_at)) AS diff_sec, total_score " +
+        "FROM rankings " +
+        "WHERE period_id = ? AND player_id = ?"
       ).bind(period, playerId).first();
 
       if (prev && prev.total_score > 0 && prev.diff_sec < MIN_SECONDS_BETWEEN_SUBMITS) {
@@ -140,18 +140,18 @@ const validInput =
       }
 
       await env.DB.prepare(
-        INSERT INTO rankings (period_id, player_id, player_name, total_score, total_goals, ip)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(period_id, player_id) DO UPDATE SET
-           player_name = excluded.player_name,
-           total_score = rankings.total_score + excluded.total_score,
-           total_goals = rankings.total_goals + excluded.total_goals,
-           ip = excluded.ip,
-           updated_at = CURRENT_TIMESTAMP
+        "INSERT INTO rankings (period_id, player_id, player_name, total_score, total_goals, ip) " +
+        "VALUES (?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT(period_id, player_id) DO UPDATE SET " +
+          "player_name = excluded.player_name, " +
+          "total_score = rankings.total_score + excluded.total_score, " +
+          "total_goals = rankings.total_goals + excluded.total_goals, " +
+          "ip = excluded.ip, " +
+          "updated_at = CURRENT_TIMESTAMP"
       ).bind(period, playerId, playerName, matchScore, matchGoals, clientIP).run();
 
       const row = await env.DB.prepare(
-        SELECT total_score, total_goals FROM rankings WHERE period_id = ? AND player_id = ?
+        "SELECT total_score, total_goals FROM rankings WHERE period_id = ? AND player_id = ?"
       ).bind(period, playerId).first();
 
       return Response.json({
