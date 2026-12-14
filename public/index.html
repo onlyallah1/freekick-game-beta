@@ -700,6 +700,14 @@
 
     .secondary-btn.rank-cta:hover { background: #fef3c7; }
 
+    .secondary-btn.share-cta {
+      border-color: #0284c7;
+      color: #0369a1;
+      background: #f0f9ff;
+    }
+
+    .secondary-btn.share-cta:hover { background: #e0f2fe; }
+
     .menu-actions {
       display: flex;
       flex-direction: column;
@@ -1022,10 +1030,16 @@
           </button>
         </div>
 
-        <button id="btnOpenRankMenu" class="secondary-btn rank-cta">
-          <span>🏆</span>
-          <span>جدول رنکینگ ۳ روزه</span>
-        </button>
+        <div class="menu-actions">
+          <button id="btnOpenRankMenu" class="secondary-btn rank-cta">
+            <span>🏆</span>
+            <span>جدول رنکینگ ۳ روزه</span>
+          </button>
+          <button id="btnShareMenu" class="secondary-btn share-cta">
+            <span>📤</span>
+            <span id="shareMenuLabel">دعوت دوستان و اشتراک امتیاز</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -1065,6 +1079,10 @@
           <button id="btnOpenRankOver" class="secondary-btn rank-cta">
             <span>🏆</span>
             <span>جدول رنکینگ ۳ روزه</span>
+          </button>
+          <button id="btnShareOver" class="secondary-btn share-cta">
+            <span>📤</span>
+            <span id="shareOverLabel">اشتراک امتیاز و دعوت دوستان</span>
           </button>
           <button id="btnBackToMenu" class="secondary-btn">منوی اصلی</button>
         </div>
@@ -2472,7 +2490,9 @@
       if (state.combo > state.maxCombo) state.maxCombo = state.combo;
 
       const basePts = isGolden ? 250 : 100;
-      const comboPts = (state.combo - 1) * 50;
+      // سقف کمبو: کمبو ۱ = عادی (+۰)، کمبو ۲ = +۱۰۰، کمبو ۳ و بالاتر = +۲۰۰ (حداکثر ۳۰۰ برای گل عادی)
+      const cappedCombo = Math.min(state.combo, 3);
+      const comboPts = (cappedCombo - 1) * 100;
       const totalPts = basePts + comboPts;
       state.score += totalPts;
 
@@ -2498,7 +2518,10 @@
       }
 
       const title = isGolden ? 'هدف طلایی! ✨' : 'گل! ⚽';
-      const sub = `+${toFa(totalPts)} امتیاز • +${toFa(earnedCoins)} سکه` + (state.combo > 1 ? ` • کمبو x${toFa(state.combo)}` : '');
+      const comboLabel = cappedCombo > 1
+        ? (state.combo >= 3 ? ' • کمبو x۳ (سقف)' : ` • کمبو x${toFa(cappedCombo)}`)
+        : '';
+      const sub = `+${toFa(totalPts)} امتیاز • +${toFa(earnedCoins)} سکه` + comboLabel;
       spawnToast(title, isGolden ? '#d97706' : '#059669', sub);
       updateHUD();
     }
@@ -4135,6 +4158,88 @@
       audio.init();
       const muted = audio.toggleMute();
       btnMute.textContent = muted ? '🔇' : '🔊';
+    });
+
+    // ==========================================
+    // Invite Friends / Share Score Feature
+    // ==========================================
+    function buildInviteMessage(source) {
+      const name = state.playerName || 'Player';
+      const totals = getMyWeeklyTotals();
+      const totalScore = totals.total_score || 0;
+      const gameUrl = window.location.origin + window.location.pathname;
+
+      if (source === 'gameover' && state.score > 0) {
+        return `⚽ سلام! من (${name}) توی بازی ضربه‌آزاد ${toFa(state.score)} امتیاز گرفتم (مجموع این دوره: ${toFa(totalScore)} امتیاز)!\nفکر می‌کنی بتونی رکوردمو بزنی؟ بزن رو لینک و بازی کن 👇🔥\n${gameUrl}`;
+      }
+      if (totalScore > 0) {
+        return `⚽ سلام! من (${name}) توی بازی ضربه‌آزاد تا الان ${toFa(totalScore)} امتیاز جمع کردم!\nبیا تو هم بازی کن ببینیم کی اول می‌شه 👇🔥\n${gameUrl}`;
+      }
+      return `⚽ سلام! من (${name}) دارم بازی ضربه‌آزاد بازی می‌کنم!\nبیا تو هم وارد شو و با هم رقابت کنیم 👇🔥\n${gameUrl}`;
+    }
+
+    async function copyTextFallback(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    async function handleShareInvite(source, labelEl, defaultText) {
+      const text = buildInviteMessage(source);
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: 'دعوت به بازی ضربه‌آزاد ⚽',
+            text
+          });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      try {
+        await copyTextFallback(text);
+        labelEl.textContent = 'متن دعوت کپی شد! ✅';
+        setTimeout(() => { labelEl.textContent = defaultText; }, 2200);
+      } catch {
+        window.prompt('متن دعوت را کپی کنید و برای دوستانتان بفرستید:', text);
+      }
+    }
+
+    const shareMenuLabel = document.getElementById('shareMenuLabel');
+    const shareOverLabel = document.getElementById('shareOverLabel');
+
+    document.getElementById('btnShareMenu').addEventListener('click', () => {
+      handleShareInvite('menu', shareMenuLabel, 'دعوت دوستان و اشتراک امتیاز');
+    });
+
+    document.getElementById('btnShareOver').addEventListener('click', () => {
+      handleShareInvite('gameover', shareOverLabel, 'اشتراک امتیاز و دعوت دوستان');
+    });
+
+    // بستن کلیک راست، F12 و میانبرهای Inspect
+    document.addEventListener('contextmenu', e => e.preventDefault());
+    document.addEventListener('keydown', e => {
+      const key = e.key.toUpperCase();
+      if (
+        key === 'F12' ||
+        (e.ctrlKey && e.shiftKey && ['I', 'J', 'C'].includes(key)) ||
+        (e.ctrlKey && key === 'U')
+      ) {
+        e.preventDefault();
+      }
     });
 
     // ==========================================
