@@ -164,6 +164,9 @@ const validInput =
       });
     }
 
-    return env.ASSETS.fetch(request);
+   const res = await env.ASSETS.fetch(request);
+const newRes = new Response(res.body, res);
+newRes.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+return newRes;
   }
 };
