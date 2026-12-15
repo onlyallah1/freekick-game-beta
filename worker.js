@@ -55,7 +55,7 @@ export default {
     if (url.pathname === "/api/rank" && request.method === "GET") {
       await ensureTable(env.DB);
       const { results } = await env.DB.prepare(
-        "SELECT player_id, player_name, total_score, total_goals " +
+        "SELECT player_name, total_score, total_goals " +
         "FROM rankings " +
         "WHERE period_id = ? AND (total_score > 0 OR total_goals > 0) " +
         "ORDER BY total_score DESC, total_goals DESC " +
