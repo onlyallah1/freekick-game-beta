@@ -116,7 +116,8 @@ export default {
     const url = new URL(request.url);
     const period = getCurrentPeriod();
     const nextResetMs = getNextResetMs(period);
-// دریافت جدول رنکینگ (فقط بازیکن‌های سالم، بدون افشای player_id)
+
+    // دریافت جدول رنکینگ (فقط بازیکن‌های سالم، بدون افشای player_id)
     if (url.pathname === "/api/rank" && request.method === "GET") {
       await ensureTable(env.DB);
       const { results } = await env.DB.prepare(
@@ -219,7 +220,7 @@ export default {
         if (dup) {
           const cur = await env.DB.prepare(
             "SELECT total_score, total_goals FROM rankings WHERE period_id = ? AND player_id = ?"
-).bind(period, playerId).first();
+          ).bind(period, playerId).first();
           return Response.json({
             ok: true,
             duplicate: true,
@@ -328,7 +329,8 @@ export default {
 
       return Response.json({ error: "Please refresh the game" }, { status: 410 });
     }
-// جلوگیری از کش شدن نسخه قدیمی بازی در مرورگرها
+
+    // جلوگیری از کش شدن نسخه قدیمی بازی در مرورگرها
     const assetRes = await env.ASSETS.fetch(request);
     if (url.pathname === "/" || url.pathname.endsWith(".html")) {
       const freshRes = new Response(assetRes.body, assetRes);
@@ -337,3 +339,4 @@ export default {
     }
     return assetRes;
   }
+};
