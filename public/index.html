@@ -4969,5 +4969,23 @@
       requestAnimationFrame(loop);
     };
   </script>
+  <script>
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    const label = btn.textContent || "";
+    if (label.includes("شروع") || label.includes("دوباره") || label.includes("بازی مجدد")) {
+      const pid = (typeof PLAYER_ID !== "undefined" && PLAYER_ID) ||
+        Object.keys(localStorage).map(k => localStorage.getItem(k)).find(v => v && v.length >= 16 && v.length <= 64);
+      if (pid) {
+        fetch("/api/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ player_id: pid })
+        }).catch(() => {});
+      }
+    }
+  });
+  </script>
 </body>
 </html>
