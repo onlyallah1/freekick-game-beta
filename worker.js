@@ -9,14 +9,18 @@ const MAX_GOALS_PER_6_SEC = 5;    // بیش از ۵ گل در ۶ ثانیه = ق
 const MAX_GOALS_PER_60_SEC = 30;  // بیش از ۳۰ گل در ۱ دقیقه = قطعا ربات
 
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+const EXTRA_HOURS = 0; // تعداد ساعتی که می‌خوای به تایمر الان اضافه بشه
+const EXTRA_MS = EXTRA_HOURS * 60 * 60 * 1000;
 let tableReady = false;
 
 function getCurrentPeriod() {
-  return Math.floor(Date.now() / THREE_DAYS_MS);
+  return Math.floor((Date.now() - EXTRA_MS) / THREE_DAYS_MS);
 }
 
 function getNextResetMs(period) {
-  return (period + 1) * THREE_DAYS_MS;
+  return (period + 1) * THREE_DAYS_MS + EXTRA_MS;
+}
+
 }
 
 async function ensureTable(db) {
