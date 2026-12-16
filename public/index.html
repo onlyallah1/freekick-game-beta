@@ -19,7 +19,7 @@
           host.indexOf('webcontainer') !== -1;
 
         if (isTopWindow && proto.indexOf('http') === 0 && !isPreviewHost) {
-          var CURRENT_VER = "2026_v9";
+          var CURRENT_VER = "2026_v10";
           var url = new URL(window.location.href);
           if (url.searchParams.get("ver") !== CURRENT_VER) {
             url.searchParams.set("ver", CURRENT_VER);
@@ -1400,7 +1400,7 @@
           </div>
         </div>
 
-        <div class="settings-footer">نسخه 2026_v9 • تم زمستانی ❄️</div>
+        <div class="settings-footer">نسخه 2026_v10 • تم زمستانی ❄️</div>
         <button id="btnCloseSettings" class="secondary-btn">بستن</button>
       </div>
     </div>
@@ -1656,61 +1656,85 @@
       return sortWeeklyLeaderboard(getLocalWeeklyLeaderboard());
     }
 
-    async function addMatchToWeeklyTotal(playerName, matchGoals, matchScore) {
+    let pendingGoalSync = Promise.resolve();
+
+    function upsertMyLocalTotals(playerName, totalGoals, totalScore) {
       const localList = getLocalWeeklyLeaderboard();
-      const myNameLower = ((typeof state !== 'undefined' && state.playerName) ? state.playerName : (playerName || '')).toLowerCase();
+      const safeName = playerName || (typeof state !== 'undefined' ? state.playerName : '') || 'Player';
+      const myNameLower = safeName.toLowerCase();
       const idx = localList.findIndex(
         e => e.player_id === PLAYER_ID || (myNameLower && e.player_name && e.player_name.toLowerCase() === myNameLower)
       );
-
-      let newTotalGoals = matchGoals;
-      let newTotalScore = matchScore;
-
+      const entry = {
+        player_id: PLAYER_ID,
+        player_name: safeName,
+        total_goals: totalGoals,
+        total_score: totalScore
+      };
       if (idx >= 0) {
-        newTotalGoals = (localList[idx].total_goals || 0) + matchGoals;
-        newTotalScore = (localList[idx].total_score || 0) + matchScore;
-      }
-
-      try {
-        const res = await fetch(`${API_BASE}/api/score`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            player_id: PLAYER_ID,
-            player_name: playerName,
-            match_goals: matchGoals,
-            match_score: matchScore
-          })
-        });
-        if (res.ok) {
-          const data = await res.json().catch(() => null);
-          if (data && typeof data.total_score === 'number') {
-            newTotalScore = data.total_score;
-            newTotalGoals = typeof data.total_goals === 'number' ? data.total_goals : newTotalGoals;
-          }
-        }
-      } catch (err) {
-        console.warn('Online score submit failed, saved locally:', err);
-      }
-
-      if (idx >= 0) {
-        localList[idx] = {
-          player_id: PLAYER_ID,
-          player_name: playerName,
-          total_goals: newTotalGoals,
-          total_score: newTotalScore
-        };
+        localList[idx] = entry;
       } else {
-        localList.push({
-          player_id: PLAYER_ID,
-          player_name: playerName,
-          total_goals: newTotalGoals,
-          total_score: newTotalScore
-        });
+        localList.push(entry);
       }
-
       saveLocalWeeklyLeaderboard(sortWeeklyLeaderboard(localList).slice(0, 60));
-      return { total_goals: newTotalGoals, total_score: newTotalScore };
+      if (typeof updateMenuWeeklyTotal === 'function') {
+        updateMenuWeeklyTotal();
+      }
+      return { total_goals: totalGoals, total_score: totalScore };
+    }
+
+    function createGoalId() {
+      try {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          return window.crypto.randomUUID();
+        }
+      } catch {}
+      return 'g_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+    }
+
+    function recordGoalOnline(playerName, goalScore) {
+      const safeName = playerName || (typeof state !== 'undefined' ? state.playerName : '');
+      if (!safeName || goalScore <= 0) return;
+
+      const goalId = createGoalId();
+      const current = getMyWeeklyTotals();
+      upsertMyLocalTotals(safeName, (current.total_goals || 0) + 1, (current.total_score || 0) + goalScore);
+
+      const job = async () => {
+        try {
+          const res = await fetch(`${API_BASE}/api/goal`, {
+            method: 'POST',
+            keepalive: true,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              player_id: PLAYER_ID,
+              player_name: safeName,
+              goal_score: goalScore,
+              goal_id: goalId
+            })
+          });
+          if (res.ok) {
+            const data = await res.json().catch(() => null);
+            if (data && typeof data.total_score === 'number') {
+              const serverGoals = typeof data.total_goals === 'number' ? data.total_goals : (getMyWeeklyTotals().total_goals || 1);
+              upsertMyLocalTotals(safeName, serverGoals, data.total_score);
+            }
+          }
+        } catch (err) {
+          console.warn('Online goal submit failed, saved locally:', err);
+        }
+      };
+
+      pendingGoalSync = pendingGoalSync.then(job, job);
+    }
+
+    async function waitForPendingGoals(maxMs = 1500) {
+      try {
+        await Promise.race([
+          pendingGoalSync,
+          new Promise(resolve => setTimeout(resolve, maxMs))
+        ]);
+      } catch {}
     }
 
     class AudioEngine {
@@ -2814,7 +2838,8 @@
       audio.playWhistle();
 
       const accuracy = state.shots > 0 ? Math.round((state.goals / state.shots) * 100) : 0;
-      const updated = await addMatchToWeeklyTotal(state.playerName, state.goals, state.score);
+      await waitForPendingGoals(1500);
+      const updated = getMyWeeklyTotals();
 
       document.getElementById('statGoals').textContent = toFa(state.goals);
       document.getElementById('statScore').textContent = toFa(state.score);
@@ -2972,6 +2997,7 @@
       const sub = `+${toFa(totalPts)} امتیاز • +${toFa(earnedCoins)} سکه` + comboLabel;
       spawnToast(title, isGolden ? '#d97706' : '#059669', sub);
       updateHUD();
+      recordGoalOnline(state.playerName, totalPts);
     }
 
     function handleMiss(message) {
@@ -4734,6 +4760,7 @@
       weeklyCountdownChip.textContent = getWeeklyCountdownText();
       leaderboardOverlay.classList.remove('hidden');
       lbList.innerHTML = '<div style="color:var(--ink-muted);padding:20px;font-size:0.84rem;">در حال بارگذاری...</div>';
+      await waitForPendingGoals(1500);
       const entries = await fetchWeeklyLeaderboard();
 
       if (!entries.length) {
@@ -4969,54 +4996,5 @@
       requestAnimationFrame(loop);
     };
   </script>
-  <script>
-  (function () {
-    const origFetch = window.fetch;
-    window.fetch = function (url, opts) {
-      try {
-        if (typeof url === "string" && (url.includes("/api/claim") || url.includes("/api/score")) && opts && opts.body) {
-          const data = JSON.parse(opts.body);
-          if (data && data.player_id) {
-            localStorage.setItem("__fk_exact_pid", data.player_id);
-          }
-        }
-      } catch (e) {}
-      return origFetch.apply(this, arguments);
-    };
-
-    let lastPing = 0;
-    function notifyMatchStart(e) {
-      if (e.target && e.target.closest("canvas")) return;
-      const now = Date.now();
-      if (now - lastPing < 4000) return;
-      lastPing = now;
-
-      const exactPid = localStorage.getItem("__fk_exact_pid");
-      const candidates = new Set();
-      if (exactPid) {
-        candidates.add(exactPid);
-      } else {
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          const v = localStorage.getItem(k);
-          if (v && v.length >= 8 && v.length <= 64 && !v.startsWith("{") && !v.startsWith("[")) {
-            candidates.add(v);
-          }
-        }
-      }
-
-      candidates.forEach((pid) => {
-        origFetch("/api/start", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ player_id: pid })
-        }).catch(() => {});
-      });
-    }
-
-    document.addEventListener("pointerdown", notifyMatchStart, true);
-  })();
-  </script>
-  
 </body>
 </html>
