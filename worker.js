@@ -29,11 +29,17 @@ async function ensureTable(db) {
       player_name TEXT NOT NULL,
       total_score INTEGER NOT NULL DEFAULT 0,
       total_goals INTEGER NOT NULL DEFAULT 0,
+      is_cheater INTEGER NOT NULL DEFAULT 0,
+      cheat_reason TEXT,
       ip TEXT,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (period_id, player_id)
     )
   `).run();
+
+  // اضافه کردن ستون‌های تقلب به جدول قدیمی در صورت نیاز
+  try { await db.prepare(`ALTER TABLE rankings ADD COLUMN is_cheater INTEGER NOT NULL DEFAULT 0`).run(); } catch (e) {}
+  try { await db.prepare(`ALTER TABLE rankings ADD COLUMN cheat_reason TEXT`).run(); } catch (e) {}
 
   await db.prepare(`
     CREATE TABLE IF NOT EXISTS match_starts (
@@ -59,8 +65,8 @@ async function ensureTable(db) {
   tableReady = true;
 }
 
-// تابع ثبت تخلف در دیتابیس
-async function logCheat(db, { period, playerId, playerName, matchScore, matchGoals, reason, clientIP }) {
+// ثبت متقلب هم در تاریخچه (cheat_logs) و هم در جدول اصلی (rankings)
+async function recordCheater(db, { period, playerId, playerName, matchScore, matchGoals, reason, clientIP }) {
   try {
     await db.prepare(
       `INSERT INTO cheat_logs (period_id, player_id, player_name, attempted_score, attempted_goals, reason, ip)
@@ -74,9 +80,20 @@ async function logCheat(db, { period, playerId, playerName, matchScore, matchGoa
       reason,
       clientIP
     ).run();
-  } catch (e) {
-    // جلوگیری از خطا در صورت پر بودن یا مشکل موقت
-  }
+
+    if (playerId) {
+      const safeName = playerName || "Cheater";
+      await db.prepare(
+        `INSERT INTO rankings (period_id, player_id, player_name, total_score, total_goals, is_cheater, cheat_reason, ip)
+         VALUES (?, ?, ?, 0, 0, 1, ?, ?)
+         ON CONFLICT(period_id, player_id) DO UPDATE SET
+           is_cheater = 1,
+           cheat_reason = excluded.cheat_reason,
+           ip = excluded.ip,
+           updated_at = CURRENT_TIMESTAMP`
+      ).bind(period, playerId, safeName, reason, clientIP).run();
+    }
+  } catch (e) {}
 }
 
 const NAME_REGEX = /^[A-Za-z]{2,16}$/;
@@ -96,13 +113,13 @@ export default {
     const period = getCurrentPeriod();
     const nextResetMs = getNextResetMs(period);
 
-    // دریافت جدول رنکینگ
+    // دریافت جدول رنکینگ (فقط بازیکن‌های سالم نمایش داده می‌شوند)
     if (url.pathname === "/api/rank" && request.method === "GET") {
       await ensureTable(env.DB);
       const { results } = await env.DB.prepare(
         `SELECT player_id, player_name, total_score, total_goals
          FROM rankings
-         WHERE period_id = ? AND (total_score > 0 OR total_goals > 0)
+         WHERE period_id = ? AND is_cheater = 0 AND (total_score > 0 OR total_goals > 0)
          ORDER BY total_score DESC, total_goals DESC
          LIMIT 30`
       ).bind(period).all();
@@ -166,7 +183,7 @@ export default {
       return Response.json({ ok: true });
     }
 
-    // ثبت امتیاز پایان مسابقه + ثبت تخلفات
+    // ثبت امتیاز پایان مسابقه + ثبت نام متقلب در دیتابیس
     if (url.pathname === "/api/score" && request.method === "POST") {
       await ensureTable(env.DB);
       const body = await request.json().catch(() => ({}));
@@ -177,7 +194,7 @@ export default {
 
       const origin = request.headers.get("Origin");
       if (origin && origin !== url.origin) {
-        await logCheat(env.DB, {
+        await recordCheater(env.DB, {
           period,
           playerId,
           playerName,
@@ -201,7 +218,7 @@ export default {
         matchScore <= (matchGoals * MAX_SCORE_PER_GOAL) + 50;
 
       if (!validInput) {
-        await logCheat(env.DB, {
+        await recordCheater(env.DB, {
           period,
           playerId,
           playerName,
@@ -219,7 +236,7 @@ export default {
         ).bind(playerId).first();
 
         if (!startRow) {
-          await logCheat(env.DB, {
+          await recordCheater(env.DB, {
             period,
             playerId,
             playerName,
@@ -235,7 +252,7 @@ export default {
         const minRequiredSec = Math.round(Math.max(8, matchGoals * MIN_SECONDS_PER_GOAL));
 
         if (elapsedSec < minRequiredSec) {
-          await logCheat(env.DB, {
+          await recordCheater(env.DB, {
             period,
             playerId,
             playerName,
