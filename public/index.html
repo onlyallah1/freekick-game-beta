@@ -4970,22 +4970,53 @@
     };
   </script>
   <script>
-  document.addEventListener("click", (e) => {
-    const btn = e.target.closest("button");
-    if (!btn) return;
-    const label = btn.textContent || "";
-    if (label.includes("شروع") || label.includes("دوباره") || label.includes("بازی مجدد")) {
-      const pid = (typeof PLAYER_ID !== "undefined" && PLAYER_ID) ||
-        Object.keys(localStorage).map(k => localStorage.getItem(k)).find(v => v && v.length >= 16 && v.length <= 64);
-      if (pid) {
-        fetch("/api/start", {
+  (function () {
+    const origFetch = window.fetch;
+    window.fetch = function (url, opts) {
+      try {
+        if (typeof url === "string" && (url.includes("/api/claim") || url.includes("/api/score")) && opts && opts.body) {
+          const data = JSON.parse(opts.body);
+          if (data && data.player_id) {
+            localStorage.setItem("__fk_exact_pid", data.player_id);
+          }
+        }
+      } catch (e) {}
+      return origFetch.apply(this, arguments);
+    };
+
+    let lastPing = 0;
+    function notifyMatchStart(e) {
+      if (e.target && e.target.closest("canvas")) return;
+      const now = Date.now();
+      if (now - lastPing < 4000) return;
+      lastPing = now;
+
+      const exactPid = localStorage.getItem("__fk_exact_pid");
+      const candidates = new Set();
+      if (exactPid) {
+        candidates.add(exactPid);
+      } else {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          const v = localStorage.getItem(k);
+          if (v && v.length >= 8 && v.length <= 64 && !v.startsWith("{") && !v.startsWith("[")) {
+            candidates.add(v);
+          }
+        }
+      }
+
+      candidates.forEach((pid) => {
+        origFetch("/api/start", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ player_id: pid })
         }).catch(() => {});
-      }
+      });
     }
-  });
+
+    document.addEventListener("pointerdown", notifyMatchStart, true);
+  })();
   </script>
+  
 </body>
 </html>
