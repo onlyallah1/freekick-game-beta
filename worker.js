@@ -7,8 +7,9 @@ const ALLOWED_GOAL_SCORES = [100, 200, 250, 300, 350, 450];
 // سقف ضداسپم ربات (عددهایی که هیچ انسانی نمی‌تواند به آن برسد)
 const MAX_GOALS_PER_6_SEC = 5;    // بیش از ۵ گل در ۶ ثانیه = قطعا ربات
 const MAX_GOALS_PER_60_SEC = 30;  // بیش از ۳۰ گل در ۱ دقیقه = قطعا ربات
+
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
-const EXTRA_HOURS = 5; // تعداد ساعتی که می‌خوای به تایمر الان اضافه بشه
+const EXTRA_HOURS = 24; // ۲۴ ساعت اضافه به دوره فعلی (دوره‌های بعدی همان ۳ روزه می‌مانند)
 const EXTRA_MS = EXTRA_HOURS * 60 * 60 * 1000;
 let tableReady = false;
 
@@ -18,11 +19,6 @@ function getCurrentPeriod() {
 
 function getNextResetMs(period) {
   return (period + 1) * THREE_DAYS_MS + EXTRA_MS;
-}
-function getNextResetMs(period) {
-  return (period + 1) * THREE_DAYS_MS + EXTRA_MS;
-}
-
 }
 
 async function ensureTable(db) {
