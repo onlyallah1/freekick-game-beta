@@ -5,7 +5,7 @@ const BLOCKED_IPS = ["85.90.216.26"];
 const ALLOWED_GOAL_SCORES = [100, 200, 250, 300, 350, 450];
 
 // سقف ضداسپم ربات (عددهایی که هیچ انسانی نمی‌تواند به آن برسد)
-const MAX_GOALS_PER_6_SEC = 5;    // بیش از ۵ گل در ۶ ثانیه = قطعا ربات
+const MAX_GOALS_PER_6_SEC = 15;    // بیش از ۵ گل در ۶ ثانیه = قطعا ربات
 const MAX_GOALS_PER_60_SEC = 30;  // بیش از ۳۰ گل در ۱ دقیقه = قطعا ربات
 
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
